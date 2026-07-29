@@ -1,98 +1,53 @@
-# MDM - SLA & Productivity Dashboard
+# Governança de Dados - Painel Executivo de Saúde Operacional
 
-Este projeto é um painel web interativo e inteligente construído em Python com **Dash** e **Plotly** para análise rápida e visualização de dados de SLA (Service Level Agreement) e produtividade de analistas. 
+Este projeto é um dashboard web de alta performance construído em Python com **Dash** e **Plotly** para monitoramento de SLA, análise de volumetria de demandas e controle de produtividade de analistas. 
 
-O sistema foi desenhado para ser auto-adaptável: ele lê relatórios locais automaticamente ou aceita novos uploads diretamente pela interface web, mapeia colunas usando inteligência de palavras-chave e permite filtros em tempo real de forma totalmente integrada. Ele também conta com um recurso de personalização onde o usuário pode escolher as cores hexadecimais de destaque de cada gráfico e indicador diretamente no painel.
-
----
-
-## 💻 Requisitos do Sistema
-
-### Requisitos Mínimos de Hardware
-* **Processador:** CPU Dual-Core de 2.0 GHz ou superior.
-* **Memória RAM:** 4 GB de RAM (8 GB recomendados para planilhas acima de 100 mil linhas).
-* **Armazenamento:** 100 MB de espaço em disco para as dependências e arquivos de cache.
-
-### Requisitos de Software
-* **Sistema Operacional:** Windows 10/11, macOS ou Linux.
-* **Interpretador de Código:** Python versão **3.9 ou superior** (Testado no Python 3.14).
-* **Navegador Web:** Google Chrome, Mozilla Firefox, Microsoft Edge ou Safari atualizados (com suporte a JavaScript e CSS moderno).
+O painel foi projetado seguindo as melhores práticas visuais e analíticas de governança corporativa de dados (Master Data), contando com um visual claro premium, insights estatísticos automatizados e filtros dinâmicos de período de chamados.
 
 ---
 
-## 🛠️ Instalação Local
+## 🚀 Como Executar Localmente
 
-Siga os passos abaixo no terminal do seu sistema operacional dentro do diretório do projeto:
+### 1. Preparação do Ambiente
+Siga os comandos abaixo no seu terminal dentro da pasta do projeto:
 
-1. **Criar o ambiente virtual (opcional, mas altamente recomendado):**
-   ```bash
-   python -m venv .venv
-   ```
+* **Criar o ambiente virtual (opcional):**
+  ```bash
+  python -m venv .venv
+  ```
+* **Ativar o ambiente virtual:**
+  * **Windows (PowerShell):** `.venv\Scripts\Activate.ps1`
+  * **Windows (CMD):** `.venv\Scripts\activate.bat`
+  * **macOS/Linux:** `source .venv/bin/activate`
 
-2. **Ativar o ambiente virtual:**
-   * **No Windows (PowerShell):**
-     ```powershell
-     .venv\Scripts\Activate.ps1
-     ```
-   * **No Windows (Prompt de Comando):**
-     ```cmd
-     .venv\Scripts\activate.bat
-     ```
-   * **No macOS/Linux:**
-     ```bash
-     source .venv/bin/activate
-     ```
+* **Instalar as dependências:**
+  ```bash
+  pip install -r requirements.txt
+  ```
 
-3. **Instalar todas as dependências:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
----
-
-## 🚀 Como Executar
-
-### Execução Local (Modo de Desenvolvimento)
-Com o ambiente virtual ativado, basta executar:
+### 2. Inicialização
+Com o ambiente ativado, execute o script principal:
 ```bash
 python mdm.py
 ```
-O servidor web local inicializará e abrirá automaticamente o seu navegador no endereço:
+O painel inicializará e abrirá automaticamente no navegador em:
 👉 **[http://127.0.0.1:8050](http://127.0.0.1:8050)**
-
-Se o navegador não abrir automaticamente, basta digitar o link acima na barra de endereços do seu navegador.
-
----
-
-## ☁️ Hospedagem Web (Deploy em Produção)
-
-O dashboard é 100% pronto para a nuvem. O script expõe o servidor interno do Flask através da variável global `server`. Isso permite que servidores WSGI de produção (como o **Gunicorn**) gerenciem a aplicação de forma segura e escalável na web.
-
-### Comando para Deploy em Produção (Linux/Nuvem - ex: Render, Heroku)
-Em plataformas PaaS, configure o seu comando de inicialização (Start Command) como:
-```bash
-gunicorn mdm:server
-```
-Certifique-se de definir as dependências através do `requirements.txt` na raiz do repositório.
-
-### Comando para Servidor de Produção em Windows
-Caso precise rodar em um servidor de produção Windows de forma contínua:
-```bash
-waitress-serve --port=8050 mdm:server
-```
 
 ---
 
 ## ⚙️ Principais Funcionalidades
 
-1. **Detecção Automática de Arquivos:** Ao iniciar, o script examina sua pasta de `Downloads/MDM`, de `Downloads` geral e a raiz do projeto em busca do arquivo de dados `.csv` ou `.xlsx` mais recente.
-2. **Upload Dinâmico de Relatórios:** Você pode arrastar qualquer novo relatório CSV/Excel para dentro da área tracejada no topo superior direito para atualizar instantaneamente todos os gráficos na tela, independente da quantidade de registros.
-3. **Mapeamento de Colunas Flexível:** Caso o robô erre na detecção das colunas principais, você pode alterá-las nos dropdowns laterais de **Mapeamento de Colunas**:
-   * **Coluna do Analista:** Define qual coluna contém os nomes dos operadores.
-   * **Coluna do Status/SLA:** Define qual coluna contém as situações de SLA.
-   * **Valores 'Dentro do SLA':** Permite selecionar múltiplos status que são classificados como cumpridos (ex: "Concluído", "Integrado com sucesso").
-4. **Paleta de Cores Dinâmica (Hexadecimal):** Na barra lateral, você pode abrir os seletores de cor e definir cores personalizadas em formato hexadecimal (`#RRGGBB`) para:
-   * **Dentro do SLA:** Controla a cor do SLA cumprido nos gráficos.
-   * **Fora do SLA:** Controla a cor do SLA estourado nos gráficos.
-   * **Destaque:** Controla a cor do ponteiro e preenchimento principal do Gauge.
-5. **Análises & Exportação:** Gráfico Gauge de desempenho geral, Rosca (Donut) de distribuição de SLA, gráfico de produtividade por analista e duas tabelas completas: uma consolidada (Resumo) e uma detalhada com filtros e ordenação nativa por coluna.
+1. **Upload Dinâmico de Relatórios:** Suporta o envio dinâmico de planilhas CSV, Excel (`.xlsx`, `.xls`) ou arquivos de texto `.txt`.
+2. **Mapeamento de 6 Dimensões:** Permite associar colunas de qualquer relatório carregado com as métricas essenciais do painel (*Analista*, *Status*, *Tipo de Cadastro*, *Área Demandante*, *Tipo de Solicitação* e *Data do Chamado*).
+3. **Filtro Avançado de Datas:** Selecione a coluna cronológica de sua preferência e restrinja as análises a períodos específicos via calendário dinâmico.
+4. **Insights Automáticos:** A aplicação avalia os dados e redige observações técnicas sob cada gráfico (ex: percentual concentrado nos top 5 demandantes).
+5. **Painel de Riscos e Roadmap:** Acompanhamento de pendências críticas e marcos de evolução no rodapé.
+6. **Exclusão de Dados (Reset):** Opção rápida de apagar a sessão atual do navegador para limpeza em conformidade com segurança de dados.
+
+---
+
+## 📖 Documentação Completa do Projeto
+
+Para informações detalhadas sobre a arquitetura técnica, fluxo de dados reativo, diagramas de funcionamento, guia detalhado de deploy na nuvem e servidores de produção (Gunicorn / Waitress), consulte o manual completo em:
+
+👉 **[DOCUMENTATION.md (Manual Técnico)](file:///c:/Users/Robson%20Melo/Downloads/MEUS_PROJETOS/meusprojetospessoais/mdm/DOCUMENTATION.md)**

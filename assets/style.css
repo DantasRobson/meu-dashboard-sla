@@ -1,0 +1,200 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+/* Base Styles */
+body {
+    background: radial-gradient(circle at top left, #0f172a 0%, #020617 100%);
+    color: #f8fafc;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    color: #f8fafc;
+    margin-top: 0;
+}
+
+/* Gradient Text */
+.gradient-text {
+    background: linear-gradient(135deg, #38bdf8 0%, #818cf8 50%, #c084fc 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+}
+
+/* Scrollbar Style */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: #020617;
+}
+::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+}
+
+/* Glassmorphic Card Layout */
+.glass-card {
+    background: rgba(30, 41, 59, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    margin-bottom: 24px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.glass-card:hover {
+    box-shadow: 0 8px 32px 0 rgba(56, 189, 248, 0.08);
+}
+
+/* Metric / KPI Card */
+.kpi-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    border-radius: 12px;
+    padding: 16px;
+    background: rgba(30, 41, 59, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.kpi-value {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.2;
+    margin-top: 8px;
+}
+
+.kpi-label {
+    font-size: 0.85rem;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Drag & Drop Upload Zone */
+.upload-zone {
+    border: 2px dashed rgba(56, 189, 248, 0.4) !important;
+    border-radius: 12px !important;
+    background: rgba(30, 41, 59, 0.2) !important;
+    color: #cbd5e1 !important;
+    transition: all 0.3s ease !important;
+}
+
+.upload-zone:hover {
+    border-color: #38bdf8 !important;
+    background: rgba(56, 189, 248, 0.05) !important;
+    color: #f8fafc !important;
+}
+
+/* Dash Dropdown Styling Overrides */
+.dash-dropdown .Select-control {
+    background-color: rgba(15, 23, 42, 0.6) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    color: #f8fafc !important;
+    border-radius: 8px !important;
+    height: 38px !important;
+}
+
+.dash-dropdown .Select-placeholder,
+.dash-dropdown .Select-value-label {
+    color: #cbd5e1 !important;
+    line-height: 38px !important;
+    padding-left: 10px !important;
+}
+
+.dash-dropdown .Select-menu-outer {
+    background-color: #0f172a !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    border-bottom-right-radius: 8px !important;
+    border-bottom-left-radius: 8px !important;
+    overflow: hidden !important;
+    z-index: 1000 !important;
+}
+
+.dash-dropdown .Select-option {
+    background-color: #0f172a !important;
+    color: #cbd5e1 !important;
+    padding: 10px 12px !important;
+    transition: background-color 0.2s ease !important;
+}
+
+.dash-dropdown .Select-option.is-focused {
+    background-color: rgba(56, 189, 248, 0.15) !important;
+    color: #f8fafc !important;
+}
+
+.dash-dropdown .Select-option.is-selected {
+    background-color: #4f46e5 !important;
+    color: #f8fafc !important;
+}
+
+.dash-dropdown .Select-arrow-zone {
+    padding-top: 5px !important;
+}
+
+.dash-dropdown .Select-clear-zone {
+    padding-top: 5px !important;
+}
+
+/* Custom Table Styles */
+.dash-table-container .dash-spreadsheet-container .dash-spreadsheet {
+    border: none !important;
+}
+
+/* Extra Layout Helpers */
+.grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+.grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+}
+
+.grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+}
+
+.grid-sidebar {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 24px;
+}
+
+@media (max-width: 1024px) {
+    .grid-sidebar {
+        grid-template-columns: 1fr;
+    }
+    .grid-4 {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .grid-2, .grid-3 {
+        grid-template-columns: 1fr;
+    }
+    .grid-4 {
+        grid-template-columns: 1fr;
+    }
+}

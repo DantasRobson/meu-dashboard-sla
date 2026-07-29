@@ -3,11 +3,14 @@
 """
 Dashboard interativo de SLA e Produtividade - MDM
 - Detecção automática e mapeamento interativo de colunas
-- Upload dinâmico de novos arquivos CSV/Excel
+- Upload dinâmico de novos arquivos CSV/Excel/TXT
 - Layout premium escuro com glassmorphism (Inter font)
 - Exposição da instância Flask 'server' para hospedagem web (Gunicorn)
 - Personalização de cores em tempo real via seletores hexadecimais na interface
-- KPIs dinâmicos, Gauge, Donut e Gráficos de barra empilhada
+- Configurações avançadas de importação (delimitadores, encoding, nulos)
+- Exibição de estatísticas técnicas do arquivo (RF10)
+- Exclusão/Reset de dados de sessão (RF17)
+- Alertas visuais de erro de upload (RF09)
 """
 
 import sys
@@ -18,6 +21,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from pathlib import Path
 from dash import Dash, dcc, html, Input, Output, State, dash_table
+import dash
 import webbrowser
 from threading import Timer
 
@@ -56,7 +60,7 @@ def encontrar_arquivo_dados():
         Path("."),
     ]
     
-    padroes = ["*4MDG*.csv", "*4MDG*.xlsx", "*.csv", "*.xlsx"]
+    padroes = ["*4MDG*.csv", "*4MDG*.xlsx", "*.csv", "*.xlsx", "*.txt"]
     
     for caminho in caminhos_busca:
         if not caminho.exists():
@@ -86,58 +90,33 @@ def tratar_dataframe(df):
     return df
 
 
-def ler_arquivo(caminho):
-    """Lê um arquivo local (CSV ou Excel) tratando codificações."""
-    caminho = Path(caminho)
-    extensao = caminho.suffix.lower()
-    print(f"Lendo arquivo local: {caminho.name}")
-
-    if extensao in [".xlsx", ".xls"]:
-        df = pd.read_excel(caminho)
-    else:
-        for enc in ["utf-8", "latin1", "cp1252"]:
-            try:
-                df = pd.read_csv(
-                    caminho,
-                    sep=None,
-                    engine="python",
-                    encoding=enc,
-                    on_bad_lines="skip"
-                )
-                return tratar_dataframe(df)
-            except Exception:
-                continue
-        raise Exception(f"Não foi possível ler o arquivo CSV {caminho.name}. Verifique a codificação.")
-    
-    return tratar_dataframe(df)
-
-
-def parse_contents(contents, filename):
-    """Processa o upload dinâmico de arquivos via interface Dash."""
-    content_type, content_string = contents.split(',')
-    decoded = base64.b64decode(content_string)
-    try:
-        if 'csv' in filename.lower():
-            for enc in ["utf-8", "latin1", "cp1252"]:
-                try:
-                    df = pd.read_csv(
-                        io.BytesIO(decoded),
-                        sep=None,
-                        engine="python",
-                        encoding=enc,
-                        on_bad_lines="skip"
-                    )
-                    return tratar_dataframe(df)
-                except Exception:
-                    continue
-            raise Exception("Erro ao decodificar arquivo CSV.")
-        elif 'xls' in filename.lower():
-            df = pd.read_excel(io.BytesIO(decoded))
-            return tratar_dataframe(df)
-    except Exception as e:
-        print(f"Erro no processamento do upload: {e}")
+def obter_dados_arquivo_inicial():
+    """Lê o arquivo inicial localmente e o converte para Data URI (simulando upload)."""
+    arquivo = encontrar_arquivo_dados()
+    if not arquivo:
         return None
-    return None
+    try:
+        with open(arquivo, 'rb') as f:
+            dados = f.read()
+        ext = arquivo.suffix.lower()
+        b64_content = base64.b64encode(dados).decode('utf-8')
+        
+        # Define mime type correto
+        if ext == ".csv":
+            mime = "text/csv"
+        elif ext == ".txt":
+            mime = "text/plain"
+        else:
+            mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            
+        data_uri = f"data:{mime};base64,{b64_content}"
+        return {
+            "contents": data_uri,
+            "filename": arquivo.name
+        }
+    except Exception as e:
+        print(f"[AVISO] Falha ao codificar arquivo inicial: {e}")
+        return None
 
 
 def hex_to_rgba(hex_str, alpha=0.1):
@@ -153,17 +132,8 @@ def hex_to_rgba(hex_str, alpha=0.1):
 # ============================================================
 # Carregamento Inicial do Relatório
 # ============================================================
-arquivo_inicial = encontrar_arquivo_dados()
-df_inicial = None
-nome_arquivo_inicial = ""
-
-if arquivo_inicial:
-    try:
-        df_inicial = ler_arquivo(arquivo_inicial)
-        nome_arquivo_inicial = arquivo_inicial.name
-        print(f"[CARGA INICIAL OK] Carregado {len(df_inicial)} linhas de {nome_arquivo_inicial}")
-    except Exception as e:
-        print(f"[AVISO] Falha ao ler arquivo inicial encontrado: {e}")
+dados_iniciais = obter_dados_arquivo_inicial()
+nome_arquivo_inicial = dados_iniciais["filename"] if dados_iniciais else ""
 
 
 # ============================================================
@@ -176,9 +146,11 @@ app.title = "MDM SLA & Productivity Dashboard"
 server = app.server
 
 app.layout = html.Div([
-    # Armazenamento interno de dados e metadados
-    dcc.Store(id='store-df', data=df_inicial.to_dict('records') if df_inicial is not None else None),
+    # Armazenamento interno de dados e metadados na sessão do usuário
+    dcc.Store(id='store-raw', data=dados_iniciais),
+    dcc.Store(id='store-df', data=None),
     dcc.Store(id='store-filename', data=nome_arquivo_inicial),
+    dcc.Store(id='store-error', data=None),
     
     # Contêiner Principal
     html.Div([
@@ -189,29 +161,34 @@ app.layout = html.Div([
                 html.P("Painel inteligente de acompanhamento de SLA e desempenho dos analistas", style={"color": "#94a3b8", "margin": "4px 0 0 0", "fontSize": "0.95rem"})
             ], style={"flex": "1"}),
             
-            # Área de Upload de arquivo
+            # Área de Ações do Cabeçalho (Limpar + Upload)
             html.Div([
+                html.Button("Excluir Dados", id="btn-clear-data", className="btn-clear", n_clicks=0),
+                
                 dcc.Upload(
                     id='upload-data',
                     children=html.Div([
                         'Arraste ou ',
-                        html.A('Selecione uma planilha (CSV/Excel)', style={'color': '#38bdf8', 'fontWeight': '600'})
+                        html.A('Selecione Planilha', style={'color': '#38bdf8', 'fontWeight': '600'})
                     ]),
                     style={
-                        'width': '100%',
-                        'height': '55px',
-                        'lineHeight': '55px',
+                        'width': '220px',
+                        'height': '38px',
+                        'lineHeight': '38px',
                         'borderWidth': '1px',
                         'borderStyle': 'dashed',
-                        'borderRadius': '10px',
+                        'borderRadius': '8px',
                         'textAlign': 'center',
                         'margin': '0'
                     },
                     className="upload-zone",
                     multiple=False
                 ),
-            ], style={"width": "360px"})
+            ], style={"display": "flex", "alignItems": "center", "gap": "12px"})
         ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center", "marginBottom": "24px", "flexWrap": "wrap", "gap": "20px"}, className="glass-card"),
+        
+        # Alerta de erro de upload/leitura na tela
+        html.Div(id='upload-error-alert', style={"display": "none"}, className="alert-card"),
         
         # Alerta se nenhum dado estiver disponível
         html.Div(id='empty-state-alert', style={"display": "none"}, children=[
@@ -248,27 +225,93 @@ app.layout = html.Div([
                     html.P("Mapeamento automático realizado. Modifique acima caso esteja incorreto.", style={"fontSize": "0.72rem", "color": "#64748b", "margin": "10px 0 0 0", "fontStyle": "italic"})
                 ], className="glass-card"),
                 
+                # Card de Configurações Avançadas Colapsável (RF05/RF08)
+                html.Div([
+                    html.Div("⚙️ Importação Avançada", id="btn-toggle-adv", className="collapsible-trigger", style={"fontSize": "0.85rem", "fontWeight": "500", "textAlign": "center"}),
+                    
+                    html.Div(id="panel-adv", style={"display": "none", "marginTop": "15px"}, children=[
+                        html.Div([
+                            html.Label("Delimitador CSV:", style={"fontSize": "0.8rem", "color": "#94a3b8", "display": "block", "marginBottom": "6px"}),
+                            dcc.Dropdown(
+                                id='adv-delim',
+                                options=[
+                                    {'label': 'Auto Detectar', 'value': 'auto'},
+                                    {'label': 'Vírgula ( , )', 'value': ','},
+                                    {'label': 'Ponto e Vírgula ( ; )', 'value': ';'},
+                                    {'label': 'Tabulação (Tab)', 'value': '\t'}
+                                ],
+                                value='auto',
+                                className="dash-dropdown",
+                                clearable=False
+                            ),
+                        ], style={"marginBottom": "14px"}),
+                        
+                        html.Div([
+                            html.Label("Codificação (Encoding):", style={"fontSize": "0.8rem", "color": "#94a3b8", "display": "block", "marginBottom": "6px"}),
+                            dcc.Dropdown(
+                                id='adv-enc',
+                                options=[
+                                    {'label': 'Auto Detectar', 'value': 'auto'},
+                                    {'label': 'UTF-8', 'value': 'utf-8'},
+                                    {'label': 'ISO-8859-1 (Latin1)', 'value': 'latin-1'},
+                                    {'label': 'Windows-1252 (CP1252)', 'value': 'cp1252'}
+                                ],
+                                value='auto',
+                                className="dash-dropdown",
+                                clearable=False
+                            ),
+                        ], style={"marginBottom": "14px"}),
+                        
+                        html.Div([
+                            html.Label("Tratamento de Nulos:", style={"fontSize": "0.8rem", "color": "#94a3b8", "display": "block", "marginBottom": "6px"}),
+                            dcc.Dropdown(
+                                id='adv-nulos',
+                                options=[
+                                    {'label': 'Descartar Linhas Vazias', 'value': 'drop'},
+                                    {'label': 'Manter Vazias', 'value': 'keep'},
+                                    {'label': "Preencher com 'NÃO INFORMADO'", 'value': 'fill'}
+                                ],
+                                value='drop',
+                                className="dash-dropdown",
+                                clearable=False
+                            ),
+                        ], style={"marginBottom": "5px"}),
+                    ])
+                ], className="glass-card"),
+                
                 # Card de Personalização de Cores
                 html.Div([
                     html.H3("Cores Customizadas (Hex)", style={"fontSize": "1.05rem", "borderBottom": "1px solid rgba(255,255,255,0.08)", "paddingBottom": "8px", "marginBottom": "15px"}),
                     
                     html.Div([
                         html.Div([
-                            html.Label("Dentro SLA:", style={"fontSize": "0.75rem", "color": "#94a3b8", "display": "block", "marginBottom": "4px"}),
-                            dcc.Input(type='color', value='#10b981', id='color-dentro', style={'width': '100%', 'height': '34px', 'border': '1px solid rgba(255,255,255,0.1)', 'borderRadius': '6px', 'backgroundColor': 'transparent', 'cursor': 'pointer'})
+                            html.Label("Dentro SLA:", style={"fontSize": "0.72rem", "color": "#94a3b8", "display": "block", "marginBottom": "4px"}),
+                            dcc.Input(type='color', value='#10b981', id='color-dentro', style={'width': '100%', 'height': '32px', 'border': '1px solid rgba(255,255,255,0.1)', 'borderRadius': '6px', 'backgroundColor': 'transparent', 'cursor': 'pointer'})
                         ], style={"width": "30%"}),
                         
                         html.Div([
-                            html.Label("Fora SLA:", style={"fontSize": "0.75rem", "color": "#94a3b8", "display": "block", "marginBottom": "4px"}),
-                            dcc.Input(type='color', value='#ef4444', id='color-fora', style={'width': '100%', 'height': '34px', 'border': '1px solid rgba(255,255,255,0.1)', 'borderRadius': '6px', 'backgroundColor': 'transparent', 'cursor': 'pointer'})
+                            html.Label("Fora SLA:", style={"fontSize": "0.72rem", "color": "#94a3b8", "display": "block", "marginBottom": "4px"}),
+                            dcc.Input(type='color', value='#ef4444', id='color-fora', style={'width': '100%', 'height': '32px', 'border': '1px solid rgba(255,255,255,0.1)', 'borderRadius': '6px', 'backgroundColor': 'transparent', 'cursor': 'pointer'})
                         ], style={"width": "30%"}),
                         
                         html.Div([
-                            html.Label("Destaque/Gauge:", style={"fontSize": "0.75rem", "color": "#94a3b8", "display": "block", "marginBottom": "4px"}),
-                            dcc.Input(type='color', value='#38bdf8', id='color-destaque', style={'width': '100%', 'height': '34px', 'border': '1px solid rgba(255,255,255,0.1)', 'borderRadius': '6px', 'backgroundColor': 'transparent', 'cursor': 'pointer'})
+                            html.Label("Destaque:", style={"fontSize": "0.72rem", "color": "#94a3b8", "display": "block", "marginBottom": "4px"}),
+                            dcc.Input(type='color', value='#38bdf8', id='color-destaque', style={'width': '100%', 'height': '32px', 'border': '1px solid rgba(255,255,255,0.1)', 'borderRadius': '6px', 'backgroundColor': 'transparent', 'cursor': 'pointer'})
                         ], style={"width": "30%"})
                     ], style={"display": "flex", "justifyContent": "space-between"})
                 ], className="glass-card"),
+                
+                # Card de Resumo Técnico das Colunas do Arquivo (RF10)
+                html.Div(id="summary-card", className="glass-card", style={"display": "none"}, children=[
+                    html.H3("Resumo do Arquivo", style={"fontSize": "1.05rem", "borderBottom": "1px solid rgba(255,255,255,0.08)", "paddingBottom": "8px", "marginBottom": "12px"}),
+                    html.Div([
+                        html.P([html.Strong("Arquivo: "), html.Span(id="summary-filename", style={"color": "#38bdf8"})], style={"fontSize": "0.82rem", "margin": "0 0 4px 0"}),
+                        html.P([html.Strong("Total Linhas: "), html.Span(id="summary-rows", style={"color": "#f8fafc"})], style={"fontSize": "0.82rem", "margin": "0 0 4px 0"}),
+                        html.P([html.Strong("Total Colunas: "), html.Span(id="summary-cols", style={"color": "#f8fafc"})], style={"fontSize": "0.82rem", "margin": "0 0 10px 0"}),
+                    ]),
+                    html.Label("Especificação de Colunas:", style={"fontSize": "0.8rem", "color": "#94a3b8", "display": "block", "marginBottom": "4px", "fontWeight": "600"}),
+                    html.Div(id="summary-details", style={"maxHeight": "200px", "overflowY": "auto", "paddingRight": "5px"})
+                ]),
                 
                 # Card de Filtros Interativos
                 html.Div([
@@ -413,22 +456,166 @@ app.layout = html.Div([
 # ============================================================
 
 @app.callback(
-    [Output('store-df', 'data'),
-     Output('store-filename', 'data')],
-    [Input('upload-data', 'contents')],
+    [Output('store-raw', 'data'),
+     Output('upload-data', 'contents'),
+     Output('upload-data', 'filename')],
+    [Input('upload-data', 'contents'),
+     Input('btn-clear-data', 'n_clicks')],
     [State('upload-data', 'filename'),
-     State('store-df', 'data'),
-     State('store-filename', 'data')]
+     State('store-raw', 'data')]
 )
-def handle_upload(contents, filename, current_data, current_filename):
-    """Executado quando o usuário realiza upload de uma planilha."""
-    if contents is None:
-        return current_data, current_filename
+def update_raw_store(contents, clear_clicks, filename, current_raw):
+    """Controlador que escuta cliques de reset (Limpeza) ou upload do arquivo."""
+    ctx = dash.callback_context
+    if not ctx.triggered:
+        return current_raw, dash.no_update, dash.no_update
+        
+    triggered_id = ctx.triggered[0]['prop_id'].split('.')[0]
     
-    df = parse_contents(contents, filename)
-    if df is not None:
-        return df.to_dict('records'), filename
-    return current_data, current_filename
+    if triggered_id == 'btn-clear-data':
+        if clear_clicks and clear_clicks > 0:
+            # Reseta o buffer do arquivo bruto para None e limpa os campos de upload
+            return None, None, None
+            
+    elif triggered_id == 'upload-data':
+        if contents is not None:
+            # Novo arquivo carregado atualiza store-raw
+            return {"contents": contents, "filename": filename}, None, None
+            
+    return current_raw, dash.no_update, dash.no_update
+
+
+@app.callback(
+    [Output('store-df', 'data'),
+     Output('store-filename', 'data'),
+     Output('store-error', 'data')],
+    [Input('store-raw', 'data'),
+     Input('adv-delim', 'value'),
+     Input('adv-enc', 'value')]
+)
+def parse_raw_data(raw_data, delim_val, enc_val):
+    """Decodifica e processa o arquivo bruto aplicando configurações avançadas."""
+    if raw_data is None:
+        return None, "", None
+        
+    contents = raw_data['contents']
+    filename = raw_data['filename']
+    
+    try:
+        content_type, content_string = contents.split(',')
+        decoded = base64.b64decode(content_string)
+    except Exception as e:
+        return None, "", f"Arquivo com formato corrompido: {str(e)}"
+        
+    d = None if delim_val == 'auto' else delim_val
+    encodings = [enc_val] if enc_val != 'auto' else ["utf-8", "latin1", "cp1252"]
+    
+    df = None
+    last_err = ""
+    
+    try:
+        if 'csv' in filename.lower() or 'txt' in filename.lower():
+            for enc in encodings:
+                try:
+                    df = pd.read_csv(
+                        io.BytesIO(decoded),
+                        sep=d,
+                        engine="python",
+                        encoding=enc,
+                        on_bad_lines="skip"
+                    )
+                    break
+                except Exception as e:
+                    last_err = str(e)
+                    continue
+            if df is None:
+                raise Exception(f"Falha de decodificação de colunas. Erro: {last_err}")
+        elif 'xls' in filename.lower():
+            df = pd.read_excel(io.BytesIO(decoded))
+        else:
+            return None, "", f"Extensão de arquivo não suportada: {filename}"
+            
+        df = tratar_dataframe(df)
+        if len(df) == 0:
+            raise Exception("O arquivo importado está completamente vazio.")
+            
+        return df.to_dict('records'), filename, None
+        
+    except Exception as e:
+        return None, "", f"Erro ao importar dados: {str(e)}"
+
+
+@app.callback(
+    [Output('upload-error-alert', 'children'),
+     Output('upload-error-alert', 'style')],
+    [Input('store-error', 'data')]
+)
+def update_error_alert(error_msg):
+    """Exibe mensagem de erro na interface (RF09 / RNF06)."""
+    if error_msg is None or error_msg == "":
+        return "", {"display": "none"}
+        
+    alert_content = [
+        html.Span("⚠️", style={"fontSize": "1.3rem", "marginRight": "8px"}),
+        html.Div([
+            html.Strong("Erro de Validação de Arquivo", style={"fontWeight": "600", "color": "#ef4444", "display": "block", "fontSize": "0.9rem"}),
+            html.Span(error_msg, style={"fontSize": "0.82rem"})
+        ])
+    ]
+    return alert_content, {"display": "flex"}
+
+
+@app.callback(
+    [Output('summary-filename', 'children'),
+     Output('summary-rows', 'children'),
+     Output('summary-cols', 'children'),
+     Output('summary-details', 'children'),
+     Output('summary-card', 'style')],
+    [Input('store-df', 'data')],
+    [State('store-filename', 'data')]
+)
+def update_file_summary(data, filename):
+    """Gera o resumo estatístico do arquivo importado (RF10)."""
+    if data is None or len(data) == 0:
+        return "", "", "", [], {"display": "none"}
+        
+    df = pd.DataFrame(data)
+    
+    resumo_colunas = []
+    for col in df.columns:
+        nulls = df[col].isna().sum()
+        dtype = str(df[col].dtype)
+        if 'object' in dtype:
+            dtype = 'Texto'
+        elif 'int' in dtype or 'float' in dtype:
+            dtype = 'Numérico'
+        elif 'bool' in dtype:
+            dtype = 'Booleano'
+        else:
+            dtype = 'Outro'
+            
+        resumo_colunas.append(
+            html.Div([
+                html.Span(col, style={"fontWeight": "500", "color": "#f8fafc", "fontSize": "0.76rem", "display": "block", "textOverflow": "ellipsis", "overflow": "hidden", "whiteSpace": "nowrap"}),
+                html.Span(f"Tipo: {dtype} | Nulos: {nulls}", style={"fontSize": "0.68rem", "color": "#94a3b8"})
+            ], style={"padding": "5px 0", "borderBottom": "1px solid rgba(255,255,255,0.03)"})
+        )
+        
+    return filename, str(len(df)), str(len(df.columns)), resumo_colunas, {"display": "block"}
+
+
+@app.callback(
+    Output("panel-adv", "style"),
+    [Input("btn-toggle-adv", "n_clicks")],
+    [State("panel-adv", "style")]
+)
+def toggle_advanced_panel(n_clicks, current_style):
+    """Alterna visibilidade das opções avançadas de leitura (RNF02)."""
+    if n_clicks is None or n_clicks == 0:
+        return {"display": "none"}
+    if current_style and current_style.get("display") == "none":
+        return {"display": "block"}
+    return {"display": "none"}
 
 
 @app.callback(
@@ -566,10 +753,11 @@ def update_filters(data, col_analista, col_status, filename, current_analista_fi
      Input("filter-status", "value"),
      Input("color-dentro", "value"),
      Input("color-fora", "value"),
-     Input("color-destaque", "value")]
+     Input("color-destaque", "value"),
+     Input("adv-nulos", "value")]
 )
-def update_dashboard_content(data, col_analista, col_status, valores_dentro_sel, filter_analista_val, filter_status_val, color_dentro, color_fora, color_destaque):
-    """Recalcula e atualiza todas as métricas, gráficos e tabelas do painel com suporte a cores hexadecimais."""
+def update_dashboard_content(data, col_analista, col_status, valores_dentro_sel, filter_analista_val, filter_status_val, color_dentro, color_fora, color_destaque, nulos_val):
+    """Recalcula e atualiza todas as métricas, gráficos e tabelas do painel com suporte a cores e tratamento de nulos."""
     empty_fig = go.Figure()
     empty_fig.update_layout(
         paper_bgcolor="rgba(0,0,0,0)",
@@ -589,8 +777,22 @@ def update_dashboard_content(data, col_analista, col_status, valores_dentro_sel,
         
     df = pd.DataFrame(data)
     
-    # 1. Filtra registros não nulos das colunas mapeadas
-    dff = df.dropna(subset=[col_analista, col_status]).copy()
+    # 1. Tratamento de nulos com base na escolha do usuário (RF08)
+    if nulos_val == 'drop':
+        # Remove linhas onde as colunas mapeadas contêm valores vazios/nulos
+        dff = df.dropna(subset=[col_analista, col_status]).copy()
+    elif nulos_val == 'fill':
+        # Substitui nulos por uma constante textual
+        dff = df.copy()
+        dff[col_analista] = dff[col_analista].fillna("NÃO INFORMADO")
+        dff[col_status] = dff[col_status].fillna("NÃO INFORMADO")
+    else:
+        # Mantém nulos vazios
+        dff = df.copy()
+        dff[col_analista] = dff[col_analista].fillna("")
+        dff[col_status] = dff[col_status].fillna("")
+        
+    # Garante tipagem de strings e remove espaços nas pontas
     dff[col_analista] = dff[col_analista].astype(str).str.strip()
     dff[col_status] = dff[col_status].astype(str).str.strip()
     
